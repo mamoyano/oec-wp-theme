@@ -120,6 +120,7 @@ const OEC_NL_LOG_MAX = 30;
 
 require __DIR__ . '/newsletter-emails.php';
 require __DIR__ . '/newsletter-manage.php';
+require __DIR__ . '/newsletter-resend.php';
 
 /* ============================================================
    OPCIONES Y ESTADO
@@ -758,13 +759,13 @@ function oec_nl_sync_lists() {
 
 /** @return true|WP_Error */
 /** Link firmado a /newsletter-confirmado/ (lo usan nuestro email y la reactivación de Elastic Email). */
-function oec_nl_confirm_url( string $email, string $first, string $last, array $lists ): string {
+function oec_nl_confirm_url( string $email, string $first, string $last, array $lists, int $hours = OEC_NL_CONFIRM_HOURS ): string {
 	$token = oec_nl_sign_token( [
 		'e'   => $email,
 		'f'   => $first,
 		'l'   => $last,
 		'ls'  => $lists,
-		'exp' => time() + OEC_NL_CONFIRM_HOURS * HOUR_IN_SECONDS,
+		'exp' => time() + $hours * HOUR_IN_SECONDS,
 	] );
 	return add_query_arg( 't', $token, oec_config_url( user_trailingslashit( '/newsletter-confirmado' ) ) );
 }
@@ -2267,11 +2268,17 @@ function oec_nl_render_admin(): void {
 		<?php endif; ?>
 
 		<?php
-		// Pestañas: Configuración (esta pantalla) · Suscriptos · Enviar un email.
+		// Pestañas: Configuración (esta pantalla) · Suscriptos · Enviar un email · Reenviar confirmación.
 		$view = oec_nl_admin_view();
 		oec_nl_admin_tabs( $view );
 		if ( 'config' !== $view ) {
-			'suscriptos' === $view ? oec_nl_render_admin_subscribers() : oec_nl_render_admin_compose();
+			if ( 'suscriptos' === $view ) {
+				oec_nl_render_admin_subscribers();
+			} elseif ( 'reenviar' === $view ) {
+				oec_nl_render_admin_resend();
+			} else {
+				oec_nl_render_admin_compose();
+			}
 			echo '</div>';
 			return;
 		}

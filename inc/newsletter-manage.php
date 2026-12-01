@@ -424,7 +424,7 @@ function oec_nl_render_manage_page(): void {
    ============================================================ */
 function oec_nl_admin_view(): string {
 	$view = sanitize_key( wp_unslash( $_GET['view'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification
-	return in_array( $view, [ 'suscriptos', 'enviar' ], true ) ? $view : 'config';
+	return in_array( $view, [ 'suscriptos', 'enviar', 'reenviar' ], true ) ? $view : 'config';
 }
 
 function oec_nl_admin_tabs( string $view ): void {
@@ -432,6 +432,7 @@ function oec_nl_admin_tabs( string $view ): void {
 		'config'     => __( 'Configuración', 'oec-theme' ),
 		'suscriptos' => __( 'Suscriptos', 'oec-theme' ),
 		'enviar'     => __( 'Enviar un email', 'oec-theme' ),
+		'reenviar'   => __( 'Reenviar confirmación', 'oec-theme' ),
 	];
 	echo '<nav class="nav-tab-wrapper" style="margin-bottom:1.5rem;">';
 	foreach ( $tabs as $key => $label ) {
