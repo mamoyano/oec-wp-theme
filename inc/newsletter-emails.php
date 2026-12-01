@@ -326,8 +326,8 @@ function oec_nl_render_confirm_email( string $first, string $url, array $lists =
 	};
 
 	$socials = '';
-	foreach ( array_filter( [ 'facebook' => OEC_NL_FACEBOOK, 'instagram' => OEC_NL_INSTAGRAM ] ) as $net => $url ) {
-		$socials .= '<td style="padding:4px 12px 0 0;"><a href="' . esc_url( $url ) . '" target="_blank"><img src="' . esc_url( sprintf( $icon, $net ) ) . '" width="40" height="40" alt="' . esc_attr( ucfirst( $net ) ) . '" style="display:block;width:40px;height:40px;"></a></td>';
+	foreach ( array_filter( [ 'facebook' => OEC_NL_FACEBOOK, 'instagram' => OEC_NL_INSTAGRAM ] ) as $net => $net_url ) { // no usar $url: es el link de confirmación del botón
+		$socials .= '<td style="padding:4px 12px 0 0;"><a href="' . esc_url( $net_url ) . '" target="_blank"><img src="' . esc_url( sprintf( $icon, $net ) ) . '" width="40" height="40" alt="' . esc_attr( ucfirst( $net ) ) . '" style="display:block;width:40px;height:40px;"></a></td>';
 	}
 	$socials = $socials ? '<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>' . $socials . '</tr></table>' : '';
 
