@@ -14,9 +14,13 @@ defined( 'ABSPATH' ) || exit;
       Cloudflare sigue mostrando la copia). Lo aplica una Cache Rule de
       Cloudflare con "Edge TTL: usar el Cache-Control del origen".
    2. Borrado automático: al publicar/editar/despublicar un post o una
-      página, al terminar la sincronización del catálogo, y todo el sitio
+      página, al terminar la sincronización del catálogo, y todas las páginas
       al actualizar el tema o el plugin, guardar Ajustes OEC o cambiar un menú.
-   3. Barra de administración: "Caché → Borrar esta página / todo el sitio".
+      "Todas las páginas" es todo lo que arma WordPress (etiqueta OEC_CF_TAG):
+      las imágenes de uploads quedan en Cloudflare. Al actualizar se borra
+      además la carpeta del tema o del plugin.
+   3. Barra de administración: "Caché → Borrar esta página / todas las
+      páginas / todo (también las imágenes)".
    4. /purge-cache.php?url=…: el enlace que usan los cargadores desde el
       campus (reemplaza al script del sitio viejo, misma URL). Borra la
       página en Cloudflare y, si es una ficha, los datos de la API que el
@@ -33,6 +37,21 @@ defined( 'ABSPATH' ) || exit;
 const OEC_CF_HOUR  = HOUR_IN_SECONDS;
 const OEC_CF_DAY   = DAY_IN_SECONDS;
 const OEC_CF_MONTH = 30 * DAY_IN_SECONDS;
+
+/**
+ * Etiqueta de todo lo que arma WordPress (páginas, sitemaps, REST,
+ * redirecciones). Cloudflare la usa para borrar y no se la manda al
+ * navegador. Los archivos (uploads, CSS, JS) los entrega el servidor web sin
+ * pasar por acá, así que no la llevan: el 1/12/2026, al borrar toda la zona,
+ * las imágenes se volvieron a pedir juntas y Cloudflare guardó un desafío
+ * antibots del servidor en lugar de varias.
+ * Se manda directo, sin hook, para que la lleven también las respuestas que
+ * cortan la ejecución temprano (sitemaps, redirecciones, /.well-known/).
+ */
+const OEC_CF_TAG = 'oec-paginas';
+if ( ! headers_sent() ) {
+	header( 'Cache-Tag: ' . OEC_CF_TAG, false );
+}
 
 /** Páginas (por slug) que muestran datos del catálogo o listas: 1 día. */
 const OEC_CF_LISTADOS = [ 'formaciones', 'formacion', 'docentes', 'docente', 'organizaciones', 'organizacion', 'articulos', 'especiales', 'links' ];
@@ -145,8 +164,56 @@ function oec_cf_purge_urls( array $urls ) {
 	return $result;
 }
 
-function oec_cf_purge_all() {
-	$result = oec_cf_request( [ 'purge_everything' => true ], __( 'todo el sitio', 'oec-theme' ) );
+/**
+ * Borra todas las páginas (por etiqueta) y deja las imágenes. $carpetas:
+ * carpetas de archivos que también cambiaron, p. ej. 'wp-content/themes/x'
+ * (hay imágenes del tema sin ?ver=, que si no quedarían viejas).
+ */
+function oec_cf_purge_pages( array $carpetas = [] ) {
+	// Primero los archivos: las páginas nuevas ya los piden actualizados. Van
+	// en pedidos separados: la API acepta un solo tipo de borrado por pedido.
+	$archivos = true;
+	foreach ( array_chunk( oec_cf_prefixes( $carpetas ), 100 ) as $lote ) {
+		$r = oec_cf_request( [ 'prefixes' => $lote ], __( 'archivos del tema o del plugin', 'oec-theme' ) );
+		if ( is_wp_error( $r ) ) {
+			$archivos = $r;
+		}
+	}
+	$paginas = oec_cf_request( [ 'tags' => [ OEC_CF_TAG ] ], __( 'todas las páginas', 'oec-theme' ) );
+	if ( true === $paginas ) {
+		oec_cf_warm_soon( 'todo' );
+	}
+	return is_wp_error( $paginas ) ? $paginas : $archivos;
+}
+
+/**
+ * Prefijos de Cloudflare (sin https://) de cada carpeta en todos los sitios
+ * de la red: el mismo archivo se pide como /wp-content/… y /es/wp-content/….
+ */
+function oec_cf_prefixes( array $carpetas ): array {
+	if ( ! $carpetas ) {
+		return [];
+	}
+	if ( is_multisite() ) {
+		$bases = array_map( fn( $s ) => $s->domain . $s->path, get_sites( [ 'number' => 100 ] ) );
+	} else {
+		$bases = [ (string) preg_replace( '#^https?://#', '', site_url( '/' ) ) ];
+	}
+	$prefijos = [];
+	foreach ( $bases as $base ) {
+		foreach ( $carpetas as $carpeta ) {
+			$prefijos[] = trailingslashit( $base ) . trim( $carpeta, '/' );
+		}
+	}
+	return array_values( array_unique( $prefijos ) );
+}
+
+/**
+ * Borra TODO, también las imágenes: hay que volver a pedirlas todas al
+ * servidor. Solo a mano, desde la barra de administración.
+ */
+function oec_cf_purge_everything() {
+	$result = oec_cf_request( [ 'purge_everything' => true ], __( 'todo, también las imágenes', 'oec-theme' ) );
 	if ( true === $result ) {
 		oec_cf_warm_soon( 'todo' );
 	}
@@ -155,10 +222,12 @@ function oec_cf_purge_all() {
 
 /* ── 3. Cola: los borrados automáticos se mandan al final del pedido ── */
 
-function oec_cf_queue( array $urls = [], bool $todo = false ): void {
+/** $todo: todas las páginas; $carpetas: además, esas carpetas (ver oec_cf_purge_pages()). */
+function oec_cf_queue( array $urls = [], bool $todo = false, array $carpetas = [] ): void {
 	static $registered = false;
 	$GLOBALS['oec_cf_queue']['urls'] = array_merge( $GLOBALS['oec_cf_queue']['urls'] ?? [], $urls );
 	$GLOBALS['oec_cf_queue']['all']  = ( $GLOBALS['oec_cf_queue']['all'] ?? false ) || $todo;
+	$GLOBALS['oec_cf_queue']['dirs'] = array_merge( $GLOBALS['oec_cf_queue']['dirs'] ?? [], $carpetas );
 	if ( ! $registered ) {
 		$registered = true;
 		add_action( 'shutdown', 'oec_cf_flush_queue' );
@@ -178,7 +247,7 @@ function oec_cf_flush_queue(): void {
 	if ( function_exists( 'fastcgi_finish_request' ) && ! ( defined( 'WP_CLI' ) && WP_CLI ) ) {
 		fastcgi_finish_request();
 	}
-	! empty( $q['all'] ) ? oec_cf_purge_all() : oec_cf_purge_urls( $q['urls'] );
+	! empty( $q['all'] ) ? oec_cf_purge_pages( $q['dirs'] ?? [] ) : oec_cf_purge_urls( $q['urls'] );
 }
 
 /* ── 4. Qué borrar cuando cambia algo ────────────────────────── */
@@ -233,12 +302,20 @@ add_action( 'oec_ai_catalog_synced', function (): void {
 	oec_cf_queue( $urls );
 } );
 
-// Cambios que tocan todas las páginas: todo el sitio.
+// Cambios que tocan todas las páginas. Al actualizar, también los archivos
+// de lo que se actualizó.
 add_action( 'upgrader_process_complete', function ( $upgrader, array $options ): void {
 	$temas   = (array) ( $options['themes'] ?? ( isset( $options['theme'] ) ? [ $options['theme'] ] : [] ) );
 	$plugins = (array) ( $options['plugins'] ?? ( isset( $options['plugin'] ) ? [ $options['plugin'] ] : [] ) );
-	if ( in_array( get_template(), $temas, true ) || in_array( 'oec-wordpress-plugin/oec-main.php', $plugins, true ) ) {
-		oec_cf_queue( [], true );
+	$carpetas = [];
+	if ( in_array( get_template(), $temas, true ) ) {
+		$carpetas[] = 'wp-content/themes/' . get_template();
+	}
+	if ( in_array( 'oec-wordpress-plugin/oec-main.php', $plugins, true ) ) {
+		$carpetas[] = 'wp-content/plugins/oec-wordpress-plugin';
+	}
+	if ( $carpetas ) {
+		oec_cf_queue( [], true, $carpetas );
 	}
 }, 10, 2 );
 foreach ( [ 'update_option_' . OEC_OPTION, 'wp_update_nav_menu', 'customize_save_after', 'switch_theme' ] as $oec_cf_hook ) {
@@ -302,9 +379,16 @@ add_action( 'admin_bar_menu', function ( WP_Admin_Bar $bar ): void {
 		$bar->add_node( [
 			'parent' => 'oec-cf',
 			'id'     => 'oec-cf-all',
-			'title'  => __( 'Borrar todo el sitio', 'oec-theme' ),
+			'title'  => __( 'Borrar todas las páginas', 'oec-theme' ),
 			'href'   => $link( 'all' ),
-			'meta'   => [ 'onclick' => "return confirm('" . esc_js( __( '¿Borrar la caché de todo el sitio? Las próximas visitas van a cargar un poco más lento hasta que se vuelva a llenar.', 'oec-theme' ) ) . "');" ],
+			'meta'   => [ 'onclick' => "return confirm('" . esc_js( __( '¿Borrar la caché de todas las páginas? Las imágenes no se borran. Las próximas visitas van a cargar un poco más lento hasta que se vuelva a llenar.', 'oec-theme' ) ) . "');" ],
+		] );
+		$bar->add_node( [
+			'parent' => 'oec-cf',
+			'id'     => 'oec-cf-everything',
+			'title'  => __( 'Borrar todo (también las imágenes)', 'oec-theme' ),
+			'href'   => $link( 'everything' ),
+			'meta'   => [ 'onclick' => "return confirm('" . esc_js( __( '¿Borrar TODO, también las imágenes? El servidor va a tener que entregar de nuevo todas las imágenes y puede sobrecargarse. Casi siempre alcanza con «Borrar todas las páginas».', 'oec-theme' ) ) . "');" ],
 		] );
 	}
 	$estado = ! oec_cf_configured()
@@ -316,11 +400,15 @@ add_action( 'admin_bar_menu', function ( WP_Admin_Bar $bar ): void {
 add_action( 'admin_post_oec_cf_purge', function (): void {
 	check_admin_referer( 'oec_cf_purge' );
 	$scope = sanitize_key( $_GET['scope'] ?? '' );
-	if ( ! current_user_can( 'all' === $scope ? 'manage_options' : 'edit_posts' ) ) {
+	if ( ! current_user_can( in_array( $scope, [ 'all', 'everything' ], true ) ? 'manage_options' : 'edit_posts' ) ) {
 		wp_die( esc_html__( 'No tenés permiso para borrar la caché.', 'oec-theme' ), 403 );
 	}
 	$url    = esc_url_raw( wp_unslash( $_GET['url'] ?? '' ) );
-	$result = 'all' === $scope ? oec_cf_purge_all() : oec_cf_purge_page( $url );
+	$result = match ( $scope ) {
+		'all'        => oec_cf_purge_pages(),
+		'everything' => oec_cf_purge_everything(),
+		default      => oec_cf_purge_page( $url ),
+	};
 	$back   = wp_validate_redirect( esc_url_raw( wp_unslash( $_GET['back'] ?? '' ) ), admin_url() );
 	// El detalle del error no viaja en la URL: textos como "wp-config.php"
 	// en la query disparan el firewall de Cloudflare ("you have been
@@ -418,7 +506,7 @@ function oec_cf_purge_endpoint(): void {
    esperaba que el servidor la armara (~1,5 s una ficha, contra ~0,1 s
    desde Cloudflare). Pasada la medianoche (cada dominio a su minuto, entre
    las 00:02 y las 00:31), después de sincronizar el catálogo y después de
-   borrar todo el sitio, el sitio se pide a sí mismo esas páginas a través
+   borrar todas las páginas, el sitio se pide a sí mismo esas páginas a través
    de Cloudflare, de a una (las fichas consultan la API), con una pausa
    igual a lo que tardó cada una y en tandas de ~50 s por pasada del cron. Solo en producción, en el sitio
    de configuración (/es) y con Cloudflare configurado.

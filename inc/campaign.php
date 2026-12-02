@@ -34,7 +34,7 @@ defined( 'ABSPATH' ) || exit;
    Caché: el HTML está en Cloudflare (inc/cloudflare.php). Por eso los
    cambios de estado los decide el navegador con las fechas exactas
    (window.OEC_CMP, en el <head> de cada página), y al empezar el "se
-   viene", la campaña y al terminar se borra todo el sitio de Cloudflare.
+   viene", la campaña y al terminar se borran todas las páginas de Cloudflare.
    ============================================================ */
 
 const OEC_CMP_OPTION = 'oec_campaign';
@@ -310,7 +310,7 @@ function oec_cmp_schedule(): void {
 	}
 }
 
-// Al cambiar de estado: precios al día (al empezar) y todo el sitio de
+// Al cambiar de estado: precios al día (al empezar) y todas las páginas de
 // nuevo desde el servidor, con el estado nuevo (y precalentado).
 add_action( 'oec_cmp_moment', function ( string $k = '' ): void {
 	if ( 'end' !== $k ) {
@@ -867,7 +867,7 @@ function oec_cmp_render_admin(): void {
 	?>
 	<div class="wrap oec-settings-wrap">
 		<h1><?php esc_html_e( 'Campañas', 'oec-theme' ); ?></h1>
-		<?php if ( 'saved' === $msg ) : ?><div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Campaña guardada. Se borró la caché de todo el sitio.', 'oec-theme' ); ?></p></div><?php endif; ?>
+		<?php if ( 'saved' === $msg ) : ?><div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Campaña guardada. Se borró la caché de todas las páginas.', 'oec-theme' ); ?></p></div><?php endif; ?>
 		<?php if ( 'switched' === $msg ) : ?><div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Listo: la campaña anterior quedó guardada. Abajo estás editando la que está en uso.', 'oec-theme' ); ?></p></div><?php endif; ?>
 		<?php if ( 'slug' === $msg ) : ?><div class="notice notice-error is-dismissible"><p><?php esc_html_e( 'No se guardó: esa dirección ya es de una campaña guardada. Elegí otra (por ejemplo, con el año).', 'oec-theme' ); ?></p></div><?php endif; ?>
 		<?php if ( 'refreshed' === $msg ) : ?><div class="notice notice-success is-dismissible"><p><?php echo esc_html( sprintf( 'Descuentos actualizados: %d formaciones consultadas%s.', count( $data['items'] ), $data['errors'] ? sprintf( ', %d con error (quedó su dato anterior)', $data['errors'] ) : '' ) ); ?></p></div><?php endif; ?>
