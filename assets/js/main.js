@@ -495,11 +495,11 @@
     }));
   });
 
-  /* ── [oec-clases]: reproductor + lista de clases de Vimeo ──────────────
-     La clase se reproduce en la página (iframe de Vimeo recién al tocar
-     play). Con la API postMessage del player se escucha el fin de la
-     clase: aparece "Ver el curso completo" y la siguiente arranca sola a
-     los 8 segundos, salvo que se cancele. */
+  /* ── [oec-clases]: reproductor + lista de clases (Bunny o Vimeo) ───────
+     La clase se reproduce en la página (iframe recién al tocar play). Con
+     la API postMessage del player (la de Vimeo, o player.js en Bunny) se
+     escucha el fin de la clase: aparece "Ver el curso completo" y la
+     siguiente arranca sola a los 8 segundos, salvo que se cancele. */
   document.querySelectorAll('[data-oec-clases]').forEach((box) => {
     const player = box.querySelector('[data-clases-player]');
     const poster = box.querySelector('[data-clases-poster]');
@@ -532,10 +532,15 @@
       pintar(i);
       if (iframe) iframe.remove();
       iframe = document.createElement('iframe');
-      // h: el código de los videos "ocultos" de Vimeo (sin él no se ven embebidos).
-      const h = items[i].dataset.h ? `&h=${encodeURIComponent(items[i].dataset.h)}` : '';
-      iframe.src = `https://player.vimeo.com/video/${items[i].dataset.id}?autoplay=1&dnt=1&title=0&byline=0&portrait=0${h}`;
-      iframe.allow = 'autoplay; fullscreen; picture-in-picture';
+      if (items[i].dataset.src) {
+        // Bunny Stream: data-src es la URL de embed.
+        iframe.src = `${items[i].dataset.src}?autoplay=true&preload=true&responsive=true`;
+      } else {
+        // h: el código de los videos "ocultos" de Vimeo (sin él no se ven embebidos).
+        const h = items[i].dataset.h ? `&h=${encodeURIComponent(items[i].dataset.h)}` : '';
+        iframe.src = `https://player.vimeo.com/video/${items[i].dataset.id}?autoplay=1&dnt=1&title=0&byline=0&portrait=0${h}`;
+      }
+      iframe.allow = 'autoplay; fullscreen; picture-in-picture; encrypted-media; accelerometer; gyroscope';
       iframe.allowFullscreen = true;
       iframe.title = items[i].dataset.title;
       player.appendChild(iframe);
@@ -550,13 +555,22 @@
       }
     };
 
-    // Mensajes del player de Vimeo: al estar listo, pedirle el evento "ended".
+    // Mensajes del player: al estar listo, pedirle el evento "ended".
+    // Vimeo usa su propio formato; Bunny, el protocolo player.js.
     window.addEventListener('message', (e) => {
-      if (!iframe || e.source !== iframe.contentWindow || !/player\.vimeo\.com$/.test(new URL(e.origin).host)) return;
+      if (!iframe || e.source !== iframe.contentWindow) return;
+      let host = '';
+      try { host = new URL(e.origin).host; } catch (err) { return; }
+      const esVimeo = /(^|\.)player\.vimeo\.com$/.test(host);
+      if (!esVimeo && !/(^|\.)mediadelivery\.net$/.test(host)) return;
       let data = e.data;
       try { if (typeof data === 'string') data = JSON.parse(data); } catch (err) { return; }
+      if (!data || typeof data !== 'object') return;
       if (data.event === 'ready') {
-        iframe.contentWindow.postMessage(JSON.stringify({ method: 'addEventListener', value: 'ended' }), e.origin);
+        const pedido = esVimeo
+          ? { method: 'addEventListener', value: 'ended' }
+          : { context: 'player.js', version: '0.0.11', method: 'addEventListener', value: 'ended', listener: 'oec-ended' };
+        iframe.contentWindow.postMessage(JSON.stringify(pedido), e.origin);
       } else if (data.event === 'ended') {
         const sig = actual + 1 < items.length ? actual + 1 : null;
         endBox.hidden = false;

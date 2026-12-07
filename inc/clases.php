@@ -73,6 +73,9 @@ function oec_vimeo_oembed_many( array $urls ): array {
 
 /** 4755 → "1 h 19 min"; 2520 → "42 min". */
 function oec_duracion( int $segundos ): string {
+	if ( $segundos <= 0 ) {
+		return ''; // sin dato (clase de Bunny sin API key ni minutos cargados)
+	}
 	$min = (int) round( $segundos / 60 );
 	return $min >= 60 ? sprintf( '%d h %02d min', intdiv( $min, 60 ), $min % 60 ) : sprintf( '%d min', max( 1, $min ) );
 }
@@ -89,8 +92,15 @@ function oec_render_clases_shortcode( $atts, $content = '' ): string {
 	], $atts, 'oec-clases' );
 	$max = max( 1, (int) $atts['max'] );
 
-	// Desde Vimeo (inc/vimeo.php), si hay token y videos para esta temática.
-	$tem    = null === $atts['tematica'] ? ( function_exists( 'oec_vimeo_tematica_actual' ) ? oec_vimeo_tematica_actual() : '' ) : sanitize_title( $atts['tematica'] );
+	$tem = null === $atts['tematica'] ? ( function_exists( 'oec_vimeo_tematica_actual' ) ? oec_vimeo_tematica_actual() : '' ) : sanitize_title( $atts['tematica'] );
+
+	// Primero, las clases de Bunny cargadas en Tema OEC → Clases (inc/bunny.php).
+	$clases = function_exists( 'oec_bunny_videos' ) ? array_slice( oec_bunny_videos( $tem ), 0, $max ) : [];
+	if ( $clases ) {
+		return oec_render_clases( $clases, $atts['title'] );
+	}
+
+	// Si no, desde Vimeo (inc/vimeo.php), si hay token y videos para esta temática.
 	$clases = function_exists( 'oec_vimeo_videos' ) ? array_slice( oec_vimeo_videos( $tem ), 0, $max ) : [];
 	if ( $clases ) {
 		// El link al curso va en la descripción (el nombre del curso, como en
@@ -186,7 +196,8 @@ function oec_render_clases( array $clases, string $title ): string {
 				<?php foreach ( $clases as $i => $c ) : ?>
 				<li>
 					<button type="button" class="oec-clase" data-clase
-					        data-id="<?php echo (int) $c['id']; ?>"
+					        data-id="<?php echo esc_attr( (string) $c['id'] ); ?>"
+					        data-src="<?php echo esc_url( $c['embed'] ?? '' ); ?>"
 					        data-h="<?php echo esc_attr( $c['h'] ?? '' ); ?>"
 					        data-title="<?php echo esc_attr( $c['title'] ); ?>"
 					        data-desc="<?php echo esc_attr( $c['desc_html'] ?? esc_html( $c['description'] ) ); ?>"
@@ -221,8 +232,8 @@ function oec_render_clases( array $clases, string $title ): string {
 				// Vimeo ya la traen; las del oEmbed (lista a mano), solo el día.
 				'uploadDate'   => $c['date'] ? ( new DateTime( $c['date'], wp_timezone() ) )->format( 'c' ) : null,
 				'duration'     => $c['duration'] ? 'PT' . $c['duration'] . 'S' : null,
-				'embedUrl'     => 'https://player.vimeo.com/video/' . $c['id'] . ( ! empty( $c['h'] ) ? '?h=' . $c['h'] : '' ),
-				'url'          => $c['url'],
+				'embedUrl'     => $c['embed'] ?? ( 'https://player.vimeo.com/video/' . $c['id'] . ( ! empty( $c['h'] ) ? '?h=' . $c['h'] : '' ) ),
+				'url'          => $c['url'] ?? null,
 			] ), $clases ),
 		], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
 		?></script>

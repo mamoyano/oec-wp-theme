@@ -1,7 +1,7 @@
 <?php
 defined( 'ABSPATH' ) || exit;
 
-define( 'OEC_THEME_VERSION', '1.0.241' );
+define( 'OEC_THEME_VERSION', '1.0.242' );
 define( 'OEC_THEME_DIR',     get_template_directory() );
 define( 'OEC_THEME_URI',     get_template_directory_uri() );
 
@@ -464,6 +464,7 @@ require OEC_THEME_DIR . '/inc/docentes.php';
 require OEC_THEME_DIR . '/inc/autores-docentes.php';
 require OEC_THEME_DIR . '/inc/opiniones.php';
 require OEC_THEME_DIR . '/inc/vimeo.php';
+require OEC_THEME_DIR . '/inc/bunny.php';
 require OEC_THEME_DIR . '/inc/clases.php';
 require OEC_THEME_DIR . '/inc/blog-home.php';
 require OEC_THEME_DIR . '/inc/sitios.php';
