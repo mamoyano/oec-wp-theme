@@ -269,6 +269,34 @@ class OEC_Walker_Mega_Menu extends Walker_Nav_Menu {
 		// Saldo: sessionStorage del plugin (igual que oec-formacion.js) o, si no,
 		// el respaldo en localStorage del tema.
 		var email = localStorage.getItem( 'userEmail' );
+		// Saldo guardado viejo: el equipo le cargó créditos (la Bandeja de Lead Journey manda la ficha con
+		// "?creditos=actualizar") o pasaron 6 horas. Con el parámetro se borra el guardado (la ficha y el bloque
+		// de créditos lo vuelven a pedir solos) y se saca de la URL; si no, se actualiza de fondo.
+		var force = /[?&]creditos=actualizar(&|$)/.test( location.search );
+		if ( force ) {
+			sessionStorage.removeItem( 'userCredits' );
+			localStorage.removeItem( 'oec_credits_balance' );
+			try {
+				var u = new URL( location.href );
+				u.searchParams.delete( 'creditos' );
+				history.replaceState( history.state, '', u.pathname + u.search + u.hash );
+			} catch ( _e ) {}
+		}
+		var last = parseInt( localStorage.getItem( 'oec_credits_checked' ) || '0', 10 );
+		if ( email && ( force || ! last || Date.now() - last > 6 * 3600 * 1000 ) ) {
+			localStorage.setItem( 'oec_credits_checked', String( Date.now() ) );
+			fetch( <?php echo wp_json_encode( esc_url_raw( rest_url( 'oec/v1/credits/balance' ) ) ); ?>, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify( { email: email } ),
+			} ).then( function ( r ) { return r.json(); } ).then( function ( d ) {
+				if ( ! d || d.balance === null || d.balance === undefined ) return;
+				if ( localStorage.getItem( 'userEmail' ) !== email ) return; // cambió de email mientras tanto
+				sessionStorage.setItem( 'userCredits', String( d.balance ) );
+				localStorage.setItem( 'oec_credits_balance', String( d.balance ) );
+				window.dispatchEvent( new CustomEvent( 'oec:credits-updated', { detail: { balance: d.balance } } ) );
+			} ).catch( function () {} );
+		}
 		var b     = sessionStorage.getItem( 'userCredits' ) || localStorage.getItem( 'oec_credits_balance' );
 		if ( ! email ) {
 			sessionStorage.removeItem( 'userCredits' );
