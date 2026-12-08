@@ -297,10 +297,15 @@
   // el servidor devuelve el saldo y acá se guarda: queda identificada en todo el sitio.
   function storedCredits() {
     try {
+      // Nombre que la persona dejó en el formulario de la ficha (plugin ≥ 1.5.51, "userName"): el chat
+      // la trata por su nombre. Va aunque todavía no haya email.
+      const name = String(localStorage.getItem('userName') || '').replace(/[^\p{L}\p{M} '.-]/gu, '').trim().slice(0, 60);
       const email = localStorage.getItem('userEmail') || '';
-      if (!email) return {};
+      if (!email) return name ? { name } : {};
       const b = sessionStorage.getItem('userCredits') || localStorage.getItem('oec_credits_balance');
-      return { email, balance: (b !== null && b !== '' && !isNaN(b)) ? Number(b) : null };
+      const out = { email, balance: (b !== null && b !== '' && !isNaN(b)) ? Number(b) : null };
+      if (name) out.name = name;
+      return out;
     } catch (_) { return {}; }
   }
   function saveCredits(c) {
@@ -1095,14 +1100,22 @@
      si no, se envía el saludo (data-msg, por defecto "Hola") y la IA se presenta
      según dónde esté: la formación de la ficha, la temática de la landing o el catálogo. */
   let launchNext = false; // el próximo mensaje lo puso un lanzador, no lo tipeó la persona
-  function openChat(msg) {
+  // typed: el texto lo escribió (o lo confirmó) la persona en un campo de la página (globo y "¿Alguna
+  // duda?" de la ficha, data-typed="1"): es su primera pregunta. Se manda aunque ya hubiera una
+  // conversación sobre esta página, y sin "launch" (la IA responde la pregunta, no presenta la formación).
+  function openChat(msg, typed) {
     if (overlayOpen || busy) return;
+    const text = String(msg || '').trim();
+    if (typed && text && !/^hola$/i.test(text)) {
+      launchNext = false;
+      openWithMorph(text.slice(0, 1000));
+      return;
+    }
     const last = saved.length ? saved[saved.length - 1] : null;
     const samePage = last && ((last.p && last.p.k) || 'catalogo') === ctxKey;
     if (samePage) { openWithMorph(''); return; }
     // Un "Hola" a secas (o nada) se cambia por la pregunta de esta página: la manda el
     // servidor en cfg.launch (ficha, landing, home, listado). Otro texto se respeta.
-    const text = String(msg || '').trim();
     launchNext = true;
     openWithMorph((!text || /^hola$/i.test(text)) ? (cfg.launch || 'Hola') : text);
   }
@@ -1112,7 +1125,7 @@
     if (!t) return;
     e.preventDefault();
     ensureLocation();
-    openChat(t.dataset.msg);
+    openChat(t.dataset.msg, t.dataset.typed === '1');
   });
 
   /* ── Hero "¿Qué quieres aprender?" → tipea el saludo de la página (cfg.launch; en la home,

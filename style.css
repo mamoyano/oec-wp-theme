@@ -4,7 +4,7 @@ Theme URI: https://github.com/mamoyano/oec-wp-theme
 Author: OEC - Dpto. IT
 Author URI: https://oec.edu
 Description: Tema corporativo liviano para OEC Educación Online.
-Version: 1.0.242
+Version: 1.0.243
 Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 8.0
@@ -4992,17 +4992,19 @@ body.oec-chat-open { overflow: hidden; }
 
 /* ── Globo flotante del chat con IA (home, landings y listado; en la ficha lo
    dibuja el plugin con la misma forma: .oec-float-chat). Globo de charla
-   (bi-chat-dots-fill), 64 px; 56 en celular (1.0.230). ── */
+   (bi-chat-dots), 64 px; 56 en celular (1.0.230). Verde de WhatsApp en todos los
+   sitios, sin el color de la comunidad (1.0.243): la gente lo asocia a una
+   consulta rápida por chat. ── */
 .oec-chat-bubble {
   position: fixed; right: 20px; bottom: 20px; z-index: 9500;
   width: 64px; height: 64px; padding: 0; border: 0; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
-  background: var(--color-primary); color: #fff; font-size: 30px; cursor: pointer;
+  background: #25d366; color: #fff; font-size: 30px; cursor: pointer;
   box-shadow: 0 4px 14px rgba(0,0,0,.25);
   transition: transform .2s ease;
 }
-.oec-chat-bubble:hover { transform: scale(1.08); }
-.oec-chat-bubble > i { line-height: 1; }
+.oec-chat-bubble:hover { transform: scale(1.08); background: #1ebe5a; }
+.oec-chat-bubble > i { line-height: 1; -webkit-text-stroke: 1.2px currentColor; } /* bi-chat-dots tiene líneas finas: el trazo las engrosa */
 .oec-chat-bubble__tip {
   position: absolute; right: calc(100% + 12px); top: 50%; transform: translateY(-50%);
   white-space: nowrap; padding: 8px 12px; border-radius: 14px 14px 2px 14px;

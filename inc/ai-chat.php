@@ -856,6 +856,21 @@ class OEC_AI_Chat {
 	}
 
 	/**
+	 * Nombre que la persona dejó en el formulario de la ficha (plugin ≥ 1.5.51, localStorage "userName";
+	 * llega dentro de "credits"). Solo el nombre de pila, y solo letras: lo escribió la persona.
+	 */
+	private static function name_note( array $stored ): string {
+		$name = trim( (string) preg_replace( "/[^\\p{L}\\p{M} '.-]/u", '', (string) ( $stored['name'] ?? '' ) ) );
+		$first = $name !== '' ? mb_substr( (string) preg_split( '/\\s+/', $name )[0], 0, 30 ) : '';
+		if ( mb_strlen( $first ) < 2 ) {
+			return '';
+		}
+		$first = mb_convert_case( mb_strtolower( $first ), MB_CASE_TITLE );
+		return "\n\nNOMBRE DE LA PERSONA: {$first} (lo dejó en un formulario de este sitio). Llamala por su nombre en el saludo y,"
+			. ' después, solo de vez en cuando. No le preguntes cómo se llama.';
+	}
+
+	/**
 	 * Créditos por descuentos, cuando la conversación trata de eso: el saldo de la
 	 * persona y, en una ficha, los canjes de esa formación con la cuenta ya hecha
 	 * (le alcanza / cuánto le falta).
@@ -1729,6 +1744,7 @@ class OEC_AI_Chat {
 		}
 		[ $credits_note, $credits_done ] = self::credits_note( (string) $message, (array) $history, $focus, (array) $request->get_param( 'credits' ) );
 		$mode .= $credits_note;
+		$mode .= self::name_note( (array) $request->get_param( 'credits' ) );
 		$journey_stored = (array) $request->get_param( 'credits' );
 		$mode .= self::brochure_rule( $focus, $open, $journey_stored );
 		[ $brochure_note, $brochure_done ] = self::brochure_note( (string) $message, (array) $history, $focus, $open, $journey_stored, substr( preg_replace( '/[^A-Za-z0-9-]/', '', (string) $request->get_param( 'cid' ) ), 0, 40 ), $country );
