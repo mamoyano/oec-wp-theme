@@ -101,6 +101,8 @@ const OEC_NL_SUBSCRIBE_CREDITS = 50;
 const OEC_NL_WEEKLY_CREDITS    = 20;
 const OEC_NL_MAX_POSTS         = 10;
 const OEC_NL_MAX_TRAININGS     = 7;
+const OEC_NL_NEW_DAYS          = 14; // «Recién lanzadas»: publicadas en los últimos 14 días
+const OEC_NL_NEW_MAX           = 3;
 const OEC_NL_CLAIM_DAYS        = 14;
 const OEC_NL_CONFIRM_HOURS     = 48;
 
@@ -1756,6 +1758,11 @@ function oec_nl_subject( array $list ): string {
 	$date = wp_date( 'l j \d\e F' );
 	// Con una campaña de descuentos en curso o por empezar, el asunto la anuncia primero (inc/campaign.php).
 	$cmp  = function_exists( 'oec_cmp_nl_subject_prefix' ) ? oec_cmp_nl_subject_prefix( time() ) : '';
+	// Si no, una formación recién lanzada de la lista (bloque «Recién lanzadas»).
+	$new = $cmp ? [] : oec_nl_collect_new_trainings( $list, time() );
+	if ( $new ) {
+		return sprintf( 'Nueva: %s | %s', $new[0]['title'], $list['general'] ? 'Novedades de esta semana' : 'Novedades en ' . $list['label'] );
+	}
 	return $cmp . ( $list['general']
 		? sprintf( 'Novedades de esta semana: %s', $date )
 		: sprintf( 'Novedades en %s: %s', $list['label'], $date ) );
@@ -1765,6 +1772,77 @@ function oec_nl_subject( array $list ): string {
 function oec_nl_site_link( string $url ): string {
 	$target = add_query_arg( [ 'utm_source' => 'mailing', 'utm_medium' => 'elastic', 'utm_campaign' => 'newsletter+semanal', 'utm_content' => wp_date( 'Y-m-d' ) ], $url );
 	return OEC_NL_REDIRECTOR . '?c_mail={email}&l=' . rawurlencode( $target );
+}
+
+/**
+ * Formaciones recién lanzadas para el bloque «Recién lanzadas» (arriba de todo): del catálogo del sitio
+ * (listing.json, token principal), abiertas, en su primera edición (una edición nueva de una que ya existía no
+ * es un lanzamiento), publicadas en la plataforma en los últimos OEC_NL_NEW_DAYS días y, en una lista de
+ * temática, de esa temática. Las más nuevas primero, hasta OEC_NL_NEW_MAX. Con la forma de las tarjetas de la
+ * API (oec_nl_training_html()).
+ */
+function oec_nl_collect_new_trainings( array $list, int $at ): array {
+	if ( ! class_exists( 'OEC_AI_Catalog' ) ) {
+		return [];
+	}
+	$since = $at - OEC_NL_NEW_DAYS * DAY_IN_SECONDS;
+	$today = wp_date( 'Y-m-d', $at );
+	$rows  = [];
+	foreach ( OEC_AI_Catalog::get_listing() as $r ) {
+		$pub = strtotime( (string) ( $r['publish_start'] ?? '' ) );
+		$end = substr( (string) ( $r['enrollment_end'] ?? '' ), 0, 10 );
+		if ( empty( $r['open'] ) || empty( $r['slug'] ) || (int) ( $r['edition_number'] ?? 0 ) > 1
+			|| ! $pub || $pub < $since || $pub > $at || ( $end && $end < $today )
+			|| ( $list['subject'] && ! in_array( $list['subject'], (array) ( $r['tematicas'] ?? [] ), true ) ) ) {
+			continue;
+		}
+		$r['_pub'] = $pub;
+		$rows[]    = $r;
+	}
+	usort( $rows, fn( $a, $b ) => $b['_pub'] <=> $a['_pub'] );
+	$badges = [
+		'Docentes Destacados'   => 'great_lecturers',
+		'Temática Destacada'    => 'great_topic',
+		'Organizador Líder'     => 'great_organizer',
+		'Certificación Oficial' => 'great_certification',
+		'Mejor Precio'          => 'great_price',
+	];
+	return array_map( function ( $r ) use ( $badges ) {
+		$t = [
+			'id'                => (string) $r['id'],
+			'slug'              => (string) $r['slug'],
+			'title'             => (string) ( $r['title'] ?? '' ),
+			'type'              => (string) ( $r['type'] ?? '' ),
+			'image'             => (string) ( $r['image'] ?? '' ),
+			'edition_number'    => (int) ( $r['edition_number'] ?? 0 ),
+			'modality'          => (string) ( $r['modality'] ?? '' ),
+			'synchronicity'     => (string) ( $r['synchronicity'] ?? '' ),
+			'start'             => (string) ( $r['start'] ?? '' ),
+			'enrollment_end'    => (string) ( $r['enrollment_end'] ?? '' ),
+			'organization'      => [ 'name' => (string) ( $r['org'] ?? '' ) ],
+			'short_description' => (string) ( $r['description'] ?? '' ),
+		];
+		foreach ( (array) ( $r['badges'] ?? [] ) as $b ) {
+			if ( isset( $badges[ $b ] ) ) {
+				$t[ $badges[ $b ] ] = true;
+			}
+		}
+		return $t;
+	}, array_slice( $rows, 0, OEC_NL_NEW_MAX ) );
+}
+
+/** Bloque «Recién lanzadas» ('' si no hay ninguna). */
+function oec_nl_new_html( array $new ): string {
+	if ( ! $new ) {
+		return '';
+	}
+	$c    = oec_nl_colors();
+	$head = '<tr><td class="nl-px" bgcolor="#ffffff" style="background:#ffffff;padding:28px 32px 0;font-family:' . OEC_NL_FONT . ';">'
+		. oec_nl_pill( 1 === count( $new ) ? 'Nueva' : 'Nuevas', $c['accent'], $c['dark'] )
+		. '<h2 style="margin:8px 0 0;font-size:22px;line-height:28px;font-weight:800;color:' . $c['text'] . ';">'
+		. ( 1 === count( $new ) ? 'Recién lanzada' : 'Recién lanzadas' ) . '</h2>'
+		. '</td></tr>';
+	return $head . implode( '', array_map( 'oec_nl_training_html', $new ) );
 }
 
 /** Bloque de la campaña de descuentos para un newsletter enviado en $at ('' si no hay). */
@@ -1809,8 +1887,11 @@ function oec_nl_truncate( string $text, int $limit ): string {
  */
 function oec_nl_build_email( array $list, int $sent_at, int $since ) {
 	$posts     = oec_nl_collect_posts( $list, $since );
-	$trainings = oec_nl_collect_trainings( $list );
-	if ( ! $posts && ! $trainings ) {
+	$new       = oec_nl_collect_new_trainings( $list, $sent_at );
+	$new_ids   = array_column( $new, 'id' );
+	// Las recién lanzadas van arriba: no se repiten entre las seleccionadas.
+	$trainings = array_values( array_filter( oec_nl_collect_trainings( $list ), fn( $t ) => ! in_array( (string) ( $t['id'] ?? '' ), $new_ids, true ) ) );
+	if ( ! $posts && ! $trainings && ! $new ) {
 		return new WP_Error( 'oec_nl_empty', 'Sin artículos nuevos ni formaciones.' );
 	}
 
@@ -1822,6 +1903,7 @@ function oec_nl_build_email( array $list, int $sent_at, int $since ) {
 		'content'  => oec_nl_mix_html( $posts, $trainings ),
 		'claim'    => $claim,
 		'campaign' => oec_nl_campaign_html( $sent_at ),
+		'new'      => oec_nl_new_html( $new ),
 	] );
 }
 
@@ -1895,10 +1977,11 @@ function oec_nl_send_digest( string $list_name, string $only_to = '' ) {
 	$since   = (int) ( $state['last_sent'][ $list_name ] ?? 0 ) ?: $sent_at - WEEK_IN_SECONDS;
 
 	// Sin artículos nuevos no se envía (las formaciones solas no justifican el correo),
-	// salvo con una campaña de descuentos en curso o por empezar: esa semana sale igual.
+	// salvo con una campaña de descuentos en curso o por empezar, o con una formación
+	// recién lanzada de la lista: esa semana sale igual.
 	// En una prueba se usan los últimos, para que siempre haya algo que mirar.
 	if ( ! oec_nl_collect_posts( $list, $since ) ) {
-		if ( ! $test && '' === oec_nl_campaign_html( $sent_at ) ) {
+		if ( ! $test && '' === oec_nl_campaign_html( $sent_at ) && ! oec_nl_collect_new_trainings( $list, $sent_at ) ) {
 			oec_nl_log( 'info', sprintf( '%s: sin artículos nuevos, no se envía.', $list_name ) );
 			return 'empty';
 		}
