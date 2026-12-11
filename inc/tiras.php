@@ -129,6 +129,20 @@ function oec_tira_capitalize( string $s ): string {
 }
 
 /**
+ * Marca de novedad de la card: «Nueva edición» (desde la segunda) o «Nueva» (primera edición) si esa edición se
+ * publicó en la plataforma hace menos de 14 días; '' si no. Las nuevas ediciones son lo que más se quiere vender
+ * (Mario, 11/12/2026: la formación ya probó que funciona). Mismo criterio que el newsletter
+ * (oec_nl_collect_new_trainings()) y el chat del Lead Journey.
+ */
+function oec_formacion_novedad( array $r ): string {
+	$pub = strtotime( (string) ( $r['published_at'] ?? ( $r['publish_start'] ?? '' ) ) );
+	if ( ! $pub || $pub > time() || $pub < time() - 14 * DAY_IN_SECONDS ) {
+		return '';
+	}
+	return (int) ( $r['edition_number'] ?? 0 ) >= 2 ? __( 'Nueva edición', 'oec-theme' ) : __( 'Nueva', 'oec-theme' );
+}
+
+/**
  * Card de una formación — mismo markup y clases que las del plugin, así
  * usan su CSS/JS tal cual. La usan las tiras y el listado de /formaciones.
  * $r: fila de oec_tira_catalogo() u OEC_AI_Catalog::get_listing(). Si es
@@ -172,6 +186,7 @@ function oec_formacion_card( array $r, array $o = [] ): string {
 	$cierre_iso = $r['enrollment_end'] ? ( new DateTime( $r['enrollment_end'] . ' 23:59:59', wp_timezone() ) )->format( 'c' ) : '';
 	// De otra comunidad (inc/communities.php): logo en la foto y link a su sitio en otra pestaña.
 	$external   = oec_formation_is_external( $r );
+	$novedad    = $closed ? '' : oec_formacion_novedad( $r );
 
 	ob_start();
 	?>
@@ -182,6 +197,7 @@ function oec_formacion_card( array $r, array $o = [] ): string {
 					<div class="oec-date-stamp" aria-hidden="true"><span class="oec-date-stamp__mon"><?php echo esc_html( $meses_ab[ (int) substr( $r['start'], 5, 2 ) - 1 ] ); ?></span><span class="oec-date-stamp__day"><?php echo (int) substr( $r['start'], 8, 2 ); ?></span></div>
 					<?php endif; ?>
 					<div class="oec-badges-container">
+						<?php if ( $novedad ) : ?><div class="oec-badge-item oec-badge-item--nueva"><?php echo esc_html( $novedad ); ?></div><?php endif; ?>
 						<?php foreach ( $r['badges'] as $b ) : ?><div class="oec-badge-item"><?php echo esc_html( $b ); ?></div><?php endforeach; ?>
 					</div>
 					<?php if ( $img ) : ?><img src="<?php echo esc_url( $img ); ?>" srcset="<?php echo esc_attr( $srcset ); ?>" sizes="(max-width: 600px) calc(100vw - 48px), 380px" class="oec-image" alt="<?php echo esc_attr( $r['title'] ); ?>" width="640" height="350" <?php echo empty( $o['eager'] ) ? 'loading="lazy" decoding="async"' : 'fetchpriority="high"'; ?>><?php endif; ?>

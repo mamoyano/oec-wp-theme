@@ -4,7 +4,7 @@ Theme URI: https://github.com/mamoyano/oec-wp-theme
 Author: OEC - Dpto. IT
 Author URI: https://oec.edu
 Description: Tema corporativo liviano para OEC Educación Online.
-Version: 1.0.245
+Version: 1.0.246
 Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 8.0
@@ -625,6 +625,8 @@ section { padding-block: 4rem; }
 .oec-pager-num:hover    { color: var(--color-primary) !important; border-color: var(--color-primary) !important; }
 .oec-card:hover         { border-color: var(--color-accent) !important; }
 .oec-badge-item         { border-left-color: var(--color-accent) !important; }
+/* Novedad (inc/tiras.php, oec_formacion_novedad()): «Nueva edición» o «Nueva», en verde y primera. */
+.oec-badge-item.oec-badge-item--nueva { border-left-color: #0a7a33 !important; background: #0a7a33 !important; color: #fff !important; font-weight: 700; }
 .oec-btn-fake           { border-radius: var(--radius) !important; font-family: var(--font-base) !important; }
 .oec-btn-fake .bi-box-arrow-up-right { margin-left: .3em; font-size: .85em; }
 
