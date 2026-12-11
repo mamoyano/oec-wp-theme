@@ -1758,10 +1758,10 @@ function oec_nl_subject( array $list ): string {
 	$date = wp_date( 'l j \d\e F' );
 	// Con una campaña de descuentos en curso o por empezar, el asunto la anuncia primero (inc/campaign.php).
 	$cmp  = function_exists( 'oec_cmp_nl_subject_prefix' ) ? oec_cmp_nl_subject_prefix( time() ) : '';
-	// Si no, una formación recién lanzada de la lista (bloque «Recién lanzadas»).
+	// Si no, una nueva edición o una formación recién lanzada de la lista (bloque de arriba; las ediciones primero).
 	$new = $cmp ? [] : oec_nl_collect_new_trainings( $list, time() );
 	if ( $new ) {
-		return sprintf( 'Nueva: %s | %s', $new[0]['title'], $list['general'] ? 'Novedades de esta semana' : 'Novedades en ' . $list['label'] );
+		return sprintf( '%s: %s | %s', $new[0]['edition_number'] >= 2 ? 'Nueva edición' : 'Nueva', $new[0]['title'], $list['general'] ? 'Novedades de esta semana' : 'Novedades en ' . $list['label'] );
 	}
 	return $cmp . ( $list['general']
 		? sprintf( 'Novedades de esta semana: %s', $date )
@@ -1775,11 +1775,12 @@ function oec_nl_site_link( string $url ): string {
 }
 
 /**
- * Formaciones recién lanzadas para el bloque «Recién lanzadas» (arriba de todo): del catálogo del sitio
- * (listing.json, token principal), abiertas, en su primera edición (una edición nueva de una que ya existía no
- * es un lanzamiento), publicadas en la plataforma en los últimos OEC_NL_NEW_DAYS días y, en una lista de
- * temática, de esa temática. Las más nuevas primero, hasta OEC_NL_NEW_MAX. Con la forma de las tarjetas de la
- * API (oec_nl_training_html()).
+ * Nuevas ediciones y formaciones recién lanzadas para el bloque de arriba de todo: del catálogo del sitio
+ * (listing.json, token principal), abiertas, publicadas en la plataforma (esa edición) en los últimos
+ * OEC_NL_NEW_DAYS días y, en una lista de temática, de esa temática. Primero las nuevas ediciones (Mario,
+ * 11/12/2026: es lo que más se quiere vender, la formación ya probó que funciona) y después las primeras
+ * ediciones; dentro de cada grupo, las más nuevas primero. Hasta OEC_NL_NEW_MAX. Con la forma de las tarjetas
+ * de la API (oec_nl_training_html()).
  */
 function oec_nl_collect_new_trainings( array $list, int $at ): array {
 	if ( ! class_exists( 'OEC_AI_Catalog' ) ) {
@@ -1791,7 +1792,7 @@ function oec_nl_collect_new_trainings( array $list, int $at ): array {
 	foreach ( OEC_AI_Catalog::get_listing() as $r ) {
 		$pub = strtotime( (string) ( $r['publish_start'] ?? '' ) );
 		$end = substr( (string) ( $r['enrollment_end'] ?? '' ), 0, 10 );
-		if ( empty( $r['open'] ) || empty( $r['slug'] ) || (int) ( $r['edition_number'] ?? 0 ) > 1
+		if ( empty( $r['open'] ) || empty( $r['slug'] )
 			|| ! $pub || $pub < $since || $pub > $at || ( $end && $end < $today )
 			|| ( $list['subject'] && ! in_array( $list['subject'], (array) ( $r['tematicas'] ?? [] ), true ) ) ) {
 			continue;
@@ -1799,7 +1800,7 @@ function oec_nl_collect_new_trainings( array $list, int $at ): array {
 		$r['_pub'] = $pub;
 		$rows[]    = $r;
 	}
-	usort( $rows, fn( $a, $b ) => $b['_pub'] <=> $a['_pub'] );
+	usort( $rows, fn( $a, $b ) => [ (int) ( $b['edition_number'] ?? 0 ) >= 2, $b['_pub'] ] <=> [ (int) ( $a['edition_number'] ?? 0 ) >= 2, $a['_pub'] ] );
 	$badges = [
 		'Docentes Destacados'   => 'great_lecturers',
 		'Temática Destacada'    => 'great_topic',
@@ -1831,18 +1832,24 @@ function oec_nl_collect_new_trainings( array $list, int $at ): array {
 	}, array_slice( $rows, 0, OEC_NL_NEW_MAX ) );
 }
 
-/** Bloque «Recién lanzadas» ('' si no hay ninguna). */
+/** Bloques «Nueva edición» y «Recién lanzada», en ese orden ('' si no hay ninguna). */
 function oec_nl_new_html( array $new ): string {
-	if ( ! $new ) {
-		return '';
-	}
-	$c    = oec_nl_colors();
-	$head = '<tr><td class="nl-px" bgcolor="#ffffff" style="background:#ffffff;padding:28px 32px 0;font-family:' . OEC_NL_FONT . ';">'
-		. oec_nl_pill( 1 === count( $new ) ? 'Nueva' : 'Nuevas', $c['accent'], $c['dark'] )
-		. '<h2 style="margin:8px 0 0;font-size:22px;line-height:28px;font-weight:800;color:' . $c['text'] . ';">'
-		. ( 1 === count( $new ) ? 'Recién lanzada' : 'Recién lanzadas' ) . '</h2>'
-		. '</td></tr>';
-	return $head . implode( '', array_map( 'oec_nl_training_html', $new ) );
+	$eds    = array_values( array_filter( $new, fn( $t ) => $t['edition_number'] >= 2 ) );
+	$firsts = array_values( array_filter( $new, fn( $t ) => $t['edition_number'] < 2 ) );
+	$c      = oec_nl_colors();
+	$block  = function ( array $ts, string $pill, string $title ) use ( $c ): string {
+		if ( ! $ts ) {
+			return '';
+		}
+		return '<tr><td class="nl-px" bgcolor="#ffffff" style="background:#ffffff;padding:28px 32px 0;font-family:' . OEC_NL_FONT . ';">'
+			. oec_nl_pill( $pill, $c['accent'], $c['dark'] )
+			. '<h2 style="margin:8px 0 0;font-size:22px;line-height:28px;font-weight:800;color:' . $c['text'] . ';">' . $title . '</h2>'
+			. '</td></tr>'
+			. implode( '', array_map( 'oec_nl_training_html', $ts ) );
+	};
+	$one = fn( $ts ) => 1 === count( $ts );
+	return $block( $eds, $one( $eds ) ? 'Nueva edición' : 'Nuevas ediciones', $one( $eds ) ? 'Abrió la inscripción' : 'Abrieron la inscripción' )
+		. $block( $firsts, $one( $firsts ) ? 'Nueva' : 'Nuevas', $one( $firsts ) ? 'Recién lanzada' : 'Recién lanzadas' );
 }
 
 /** Bloque de la campaña de descuentos para un newsletter enviado en $at ('' si no hay). */
