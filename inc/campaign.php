@@ -681,7 +681,7 @@ function oec_cmp_nl_subject_prefix( int $at ): string {
  * Bloque para el newsletter semanal (filas <tr> de la tabla de 600 px, ver
  * inc/newsletter-emails.php): fondo de la campaña, nombre, fechas, el
  * mayor descuento y, en curso, las 4 primeras (las más relevantes).
- * $link: función que arma el link con el redirector y las UTM.
+ * $link: función que arma el link con las UTM.
  */
 function oec_cmp_nl_block( int $at, callable $link ): string {
 	$phase = oec_cmp_nl_phase( $at );

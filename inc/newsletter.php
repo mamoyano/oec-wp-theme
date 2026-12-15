@@ -88,7 +88,6 @@ const OEC_NL_LOGO_LEGACY = 'https://g-se.com/wp-content/uploads/2025/01/g-se-2.p
 defined( 'OEC_NL_FACEBOOK' ) || define( 'OEC_NL_FACEBOOK', $oec_nl_brand['facebook'] );
 defined( 'OEC_NL_INSTAGRAM' ) || define( 'OEC_NL_INSTAGRAM', $oec_nl_brand['instagram'] );
 const OEC_NL_WHATSAPP   = 'https://api.whatsapp.com/send?phone=5493512584960&text=Hola%2C+quiero+informaci%C3%B3n+%28o+tengo+consultas%29+%2Asobre+formaciones%2A+que+aqu%C3%AD+se+ofrecen.%0D%0A_%28Entiendo+que+no+pueden+responderme+otro+tipo+de+consultas%29_';
-const OEC_NL_REDIRECTOR = 'https://links.onlineeducation.center/srdt';
 defined( 'OEC_NL_ADDRESS' ) || define( 'OEC_NL_ADDRESS', $oec_nl_brand['address'] );
 defined( 'OEC_NL_REF_SUBSCRIBE' ) || define( 'OEC_NL_REF_SUBSCRIBE', $oec_nl_brand['ref_subscribe'] );
 // Créditos semanales: + semana ISO, ej. newsletter-semanal-2026-W39 (G-SE)
@@ -1768,10 +1767,12 @@ function oec_nl_subject( array $list ): string {
 		: sprintf( 'Novedades en %s: %s', $list['label'], $date ) );
 }
 
-/** Link a una página del sitio desde el newsletter: redirector de OEC + UTM, como las formaciones. */
+/**
+ * Link a una página del sitio desde el newsletter: directo, con las UTM, como las formaciones.
+ * (Hasta 1.0.246 pasaba por links.onlineeducation.center/srdt, el viejo link-connector, que se da de baja.)
+ */
 function oec_nl_site_link( string $url ): string {
-	$target = add_query_arg( [ 'utm_source' => 'mailing', 'utm_medium' => 'elastic', 'utm_campaign' => 'newsletter+semanal', 'utm_content' => wp_date( 'Y-m-d' ) ], $url );
-	return OEC_NL_REDIRECTOR . '?c_mail={email}&l=' . rawurlencode( $target );
+	return add_query_arg( [ 'utm_source' => 'mailing', 'utm_medium' => 'elastic', 'utm_campaign' => 'newsletter+semanal', 'utm_content' => wp_date( 'Y-m-d' ) ], $url );
 }
 
 /**
@@ -1857,18 +1858,10 @@ function oec_nl_campaign_html( int $at ): string {
 	return function_exists( 'oec_cmp_nl_block' ) ? oec_cmp_nl_block( $at, 'oec_nl_site_link' ) : '';
 }
 
-/** Link de formación con el redirector de OEC (merge tags simples de Elastic Email). */
+/** Link de formación desde el newsletter: directo a la ficha, con las UTM (sin el viejo redirector). */
 function oec_nl_training_link( array $training ): string {
-	$target = oec_config_url( '/formacion/' . ( $training['slug'] ?? '' ) )
+	return oec_config_url( '/formacion/' . ( $training['slug'] ?? '' ) )
 		. '?utm_source=mailing&utm_medium=elastic&utm_campaign=newsletter+semanal&utm_content=' . wp_date( 'Y-m-d' );
-	// Solo {email}, que todos los contactos tienen. Nombre, apellido y país no:
-	// - la forma de script {{ encodeURIComponent(firstname) }} falla si el
-	//   contacto no tiene el campo ("firstname is not defined") y Elastic
-	//   Email descarta el email entero;
-	// - un {firstname} simple queda escrito tal cual en el link.
-	return OEC_NL_REDIRECTOR
-		. '?c_mail={email}&l='
-		. rawurlencode( $target );
 }
 
 function oec_nl_post_link( WP_Post $post ): string {

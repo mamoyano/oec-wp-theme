@@ -461,7 +461,7 @@ function oec_nl_training_tags( array $t ): string {
 function oec_nl_training_html( array $t ): string {
 	$c     = oec_nl_colors();
 	$f     = OEC_NL_FONT;
-	$link  = esc_attr( oec_nl_training_link( $t ) ); // esc_attr: esc_url rompería los merge tags {{ … }}
+	$link  = esc_url( oec_nl_training_link( $t ) );
 	$title = (string) ( $t['title'] ?? '' );
 	$img   = (string) ( $t['image'] ?? '' );
 	if ( $img && function_exists( 'oec_cdn_resize' ) ) {
